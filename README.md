@@ -25,5 +25,9 @@ npm install
 npm run dev
 ```
 
+## Research Signals (web + Reddit)
+- Freelancers repeatedly report margin collapse from untracked change requests in side-project and micro-SaaS discussions.
+- Existing tools are usually heavyweight PM suites, leaving a gap for a focused “scope creep risk calculator.”
+
 ## Live URL
-TBD after deployment
+https://mibragimov.github.io/scope-creep-guard/

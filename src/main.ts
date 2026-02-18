@@ -70,8 +70,9 @@ function renderTasks() {
 }
 
 function renderChanges() {
-  changeList.innerHTML = state.changes.length
-    ? state.changes
+  const ordered = [...state.changes].sort((a, b) => +new Date(a.dueDate) - +new Date(b.dueDate));
+  changeList.innerHTML = ordered.length
+    ? ordered
         .map(
           c => `<li><strong>${c.title}</strong><span class="tag ${c.status}">${c.status}</span><br/>${c.description}<br/>+${c.hoursImpact}h • due ${c.dueDate} • urgency ${c.urgency}
           <div class="action-row">
