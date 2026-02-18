@@ -1,0 +1,209 @@
+import { Chart } from 'chart.js/auto';
+
+type BaselineTask = { name: string; hours: number };
+type Baseline = {
+  projectName: string;
+  hourlyRate: number;
+  budget: number;
+  deadline: string;
+  tasks: BaselineTask[];
+};
+type Change = {
+  id: string;
+  title: string;
+  description: string;
+  hoursImpact: number;
+  dueDate: string;
+  urgency: 'low' | 'medium' | 'high';
+  status: 'proposed' | 'approved' | 'rejected';
+};
+
+type AppState = { baseline: Baseline | null; changes: Change[] };
+
+const state: AppState = JSON.parse(localStorage.getItem('scope-creep-guard') || '{"baseline":null,"changes":[]}');
+const pendingTasks: BaselineTask[] = state.baseline?.tasks ?? [];
+
+const baselineForm = document.querySelector<HTMLFormElement>('#baseline-form')!;
+const changeForm = document.querySelector<HTMLFormElement>('#change-form')!;
+const taskList = document.querySelector<HTMLUListElement>('#task-list')!;
+const changeList = document.querySelector<HTMLUListElement>('#change-list')!;
+const metrics = document.querySelector<HTMLDivElement>('#metrics')!;
+const changeOrder = document.querySelector<HTMLElement>('#change-order')!;
+const addTaskBtn = document.querySelector<HTMLButtonElement>('#add-task')!;
+const downloadBtn = document.querySelector<HTMLButtonElement>('#download-md')!;
+
+const chart = new Chart(document.querySelector<HTMLCanvasElement>('#impact-chart')!, {
+  type: 'bar',
+  data: {
+    labels: ['Baseline Hours', 'Approved Change Hours', 'Projected Total'],
+    datasets: [{ label: 'Hours', data: [0, 0, 0], backgroundColor: ['#60a5fa', '#f59e0b', '#22c55e'] }],
+  },
+  options: { responsive: true, plugins: { legend: { display: false } } },
+});
+
+function save() {
+  localStorage.setItem('scope-creep-guard', JSON.stringify(state));
+}
+
+function baselineHours() {
+  return (state.baseline?.tasks || []).reduce((sum, t) => sum + t.hours, 0);
+}
+
+function approvedChangeHours() {
+  return state.changes.filter(c => c.status === 'approved').reduce((sum, c) => sum + c.hoursImpact, 0);
+}
+
+function riskLabel(creepPct: number) {
+  if (creepPct < 10) return 'Low';
+  if (creepPct < 25) return 'Medium';
+  return 'High';
+}
+
+function renderTasks() {
+  taskList.innerHTML = pendingTasks.length
+    ? pendingTasks.map(t => `<li>${t.name} — ${t.hours}h</li>`).join('')
+    : '<li>No baseline tasks yet</li>';
+}
+
+function renderChanges() {
+  changeList.innerHTML = state.changes.length
+    ? state.changes
+        .map(
+          c => `<li><strong>${c.title}</strong><span class="tag ${c.status}">${c.status}</span><br/>${c.description}<br/>+${c.hoursImpact}h • due ${c.dueDate} • urgency ${c.urgency}</li>`,
+        )
+        .join('')
+    : '<li>No change requests logged</li>';
+}
+
+function renderMetrics() {
+  if (!state.baseline) {
+    metrics.innerHTML = '<p>Set a baseline to unlock risk metrics.</p>';
+    return;
+  }
+
+  const baseHours = baselineHours();
+  const approvedHours = approvedChangeHours();
+  const total = baseHours + approvedHours;
+  const creepPct = baseHours ? (approvedHours / baseHours) * 100 : 0;
+  const projectedCost = total * state.baseline.hourlyRate;
+  const profitDelta = state.baseline.budget - projectedCost;
+
+  metrics.innerHTML = `
+    <div class="metric"><div>Scope Creep</div><div class="value">${creepPct.toFixed(1)}%</div><small>${riskLabel(creepPct)} risk</small></div>
+    <div class="metric"><div>Projected Cost</div><div class="value">$${projectedCost.toFixed(0)}</div><small>vs budget $${state.baseline.budget}</small></div>
+    <div class="metric"><div>Margin Delta</div><div class="value">$${profitDelta.toFixed(0)}</div><small>${profitDelta >= 0 ? 'still profitable' : 'over budget'}</small></div>
+    <div class="metric"><div>Deadline Pressure</div><div class="value">${deadlinePressure()}</div><small>based on approved + pending</small></div>
+  `;
+
+  chart.data.datasets[0].data = [baseHours, approvedHours, total];
+  chart.update();
+}
+
+function deadlinePressure() {
+  if (!state.baseline) return '—';
+  const deadline = new Date(state.baseline.deadline).getTime();
+  const soonestChange = state.changes
+    .filter(c => c.status !== 'rejected')
+    .map(c => new Date(c.dueDate).getTime())
+    .sort((a, b) => a - b)[0];
+  if (!soonestChange) return 'Normal';
+  const gapDays = Math.round((deadline - soonestChange) / (1000 * 60 * 60 * 24));
+  if (gapDays < 0) return 'Critical';
+  if (gapDays < 3) return 'Tight';
+  return 'Normal';
+}
+
+function renderChangeOrder() {
+  if (!state.baseline) {
+    changeOrder.textContent = 'Create a project baseline to generate change orders.';
+    return;
+  }
+
+  const approved = state.changes.filter(c => c.status === 'approved');
+  const totalHours = approved.reduce((sum, c) => sum + c.hoursImpact, 0);
+  const totalCost = totalHours * state.baseline.hourlyRate;
+
+  changeOrder.textContent = `# Change Order — ${state.baseline.projectName}
+Date: ${new Date().toISOString().slice(0, 10)}
+Original Deadline: ${state.baseline.deadline}
+
+## Approved Changes
+${approved.length ? approved.map((c, i) => `${i + 1}. ${c.title} (+${c.hoursImpact}h)\n   - ${c.description}`).join('\n') : '- None'}
+
+## Financial Impact
+- Added Effort: ${totalHours}h
+- Billable Change Amount: $${totalCost.toFixed(2)}
+- New Projected Total: $${(state.baseline.tasks.reduce((s, t) => s + t.hours, 0) * state.baseline.hourlyRate + totalCost).toFixed(2)}
+
+## Acceptance
+Client approval confirms schedule and budget impact for the items listed above.
+`;
+}
+
+function renderAll() {
+  renderTasks();
+  renderChanges();
+  renderMetrics();
+  renderChangeOrder();
+}
+
+addTaskBtn.addEventListener('click', () => {
+  const name = (baselineForm.elements.namedItem('taskName') as HTMLInputElement).value.trim();
+  const hours = Number((baselineForm.elements.namedItem('taskHours') as HTMLInputElement).value);
+  if (!name || !hours) return;
+  pendingTasks.push({ name, hours });
+  (baselineForm.elements.namedItem('taskName') as HTMLInputElement).value = '';
+  (baselineForm.elements.namedItem('taskHours') as HTMLInputElement).value = '';
+  renderTasks();
+});
+
+baselineForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = new FormData(baselineForm);
+  state.baseline = {
+    projectName: String(f.get('projectName')),
+    hourlyRate: Number(f.get('hourlyRate')),
+    budget: Number(f.get('budget')),
+    deadline: String(f.get('deadline')),
+    tasks: [...pendingTasks],
+  };
+  save();
+  renderAll();
+});
+
+changeForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = new FormData(changeForm);
+  const item: Change = {
+    id: crypto.randomUUID(),
+    title: String(f.get('title')),
+    description: String(f.get('description')),
+    hoursImpact: Number(f.get('hoursImpact')),
+    dueDate: String(f.get('dueDate')),
+    urgency: String(f.get('urgency')) as Change['urgency'],
+    status: String(f.get('status')) as Change['status'],
+  };
+  state.changes.unshift(item);
+  save();
+  changeForm.reset();
+  renderAll();
+});
+
+downloadBtn.addEventListener('click', () => {
+  const blob = new Blob([changeOrder.textContent || ''], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'change-order.md';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+if (state.baseline) {
+  (baselineForm.elements.namedItem('projectName') as HTMLInputElement).value = state.baseline.projectName;
+  (baselineForm.elements.namedItem('hourlyRate') as HTMLInputElement).value = String(state.baseline.hourlyRate);
+  (baselineForm.elements.namedItem('budget') as HTMLInputElement).value = String(state.baseline.budget);
+  (baselineForm.elements.namedItem('deadline') as HTMLInputElement).value = state.baseline.deadline;
+}
+
+renderAll();

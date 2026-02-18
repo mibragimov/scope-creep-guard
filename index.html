@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Scope Creep Guard</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>Scope Creep Guard</h1>
+        <p>Track project baseline, monitor change requests, and protect profitability.</p>
+      </header>
+
+      <section class="card grid-2">
+        <div>
+          <h2>Project Baseline</h2>
+          <form id="baseline-form" class="stack">
+            <label>Project Name <input required name="projectName" placeholder="Website Revamp" /></label>
+            <label>Hourly Rate ($) <input required type="number" min="1" step="1" name="hourlyRate" /></label>
+            <label>Budget ($) <input required type="number" min="1" step="1" name="budget" /></label>
+            <label>Deadline <input required type="date" name="deadline" /></label>
+            <label>Task Name <input name="taskName" placeholder="Design system" /></label>
+            <label>Task Est. Hours <input type="number" min="0" step="0.5" name="taskHours" /></label>
+            <button type="button" id="add-task">Add Task to Baseline</button>
+            <ul id="task-list" class="list"></ul>
+            <button type="submit">Save Baseline</button>
+          </form>
+        </div>
+
+        <div>
+          <h2>Change Request</h2>
+          <form id="change-form" class="stack">
+            <label>Title <input required name="title" placeholder="Add booking flow" /></label>
+            <label>Description <textarea required name="description" rows="3"></textarea></label>
+            <label>Extra Hours <input required type="number" min="0.5" step="0.5" name="hoursImpact" /></label>
+            <label>Requested Due Date <input required type="date" name="dueDate" /></label>
+            <label>Urgency
+              <select name="urgency">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label>Status
+              <select name="status">
+                <option value="proposed">Proposed</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </label>
+            <button type="submit">Add Change Request</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Risk Dashboard</h2>
+        <div id="metrics" class="metrics"></div>
+        <canvas id="impact-chart" height="110"></canvas>
+      </section>
+
+      <section class="card grid-2">
+        <div>
+          <h2>Change Log</h2>
+          <ul id="change-list" class="list"></ul>
+        </div>
+        <div>
+          <h2>Client Change Order Preview</h2>
+          <pre id="change-order" class="preview"></pre>
+          <button id="download-md">Download Markdown</button>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
