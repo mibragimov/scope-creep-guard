@@ -29,6 +29,7 @@ const taskList = document.querySelector<HTMLUListElement>('#task-list')!;
 const changeList = document.querySelector<HTMLUListElement>('#change-list')!;
 const metrics = document.querySelector<HTMLDivElement>('#metrics')!;
 const changeOrder = document.querySelector<HTMLElement>('#change-order')!;
+const insightsList = document.querySelector<HTMLUListElement>('#insights')!;
 const addTaskBtn = document.querySelector<HTMLButtonElement>('#add-task')!;
 const downloadBtn = document.querySelector<HTMLButtonElement>('#download-md')!;
 const simHours = document.querySelector<HTMLInputElement>('#sim-hours')!;
@@ -136,6 +137,24 @@ function simulate() {
   simOutput.textContent = `If approved changes hit ${hypotheticalApproved}h: projected cost $${projectedCost.toFixed(0)}, margin delta $${delta.toFixed(0)}.`;
 }
 
+function renderInsights() {
+  if (!state.baseline) {
+    insightsList.innerHTML = '<li>Define baseline scope first.</li>';
+    return;
+  }
+  const baseHours = baselineHours();
+  const approvedHours = approvedChangeHours();
+  const creepPct = baseHours ? (approvedHours / baseHours) * 100 : 0;
+  const openHighUrgency = state.changes.filter(c => c.urgency === 'high' && c.status !== 'rejected').length;
+  const overBudget = (baseHours + approvedHours) * state.baseline.hourlyRate > state.baseline.budget;
+  const insights = [
+    creepPct > 20 ? 'Scope creep crossed 20%: ask for signed change order before next sprint.' : 'Scope creep under 20%: current control is healthy.',
+    openHighUrgency > 0 ? `${openHighUrgency} high-urgency request(s) still open: prioritize triage with the client.` : 'No high-urgency unresolved requests.',
+    overBudget ? 'Projected total exceeds budget: renegotiate timeline or reduce change backlog.' : 'Projected total remains within budget.',
+  ];
+  insightsList.innerHTML = insights.map(i => `<li>${i}</li>`).join('');
+}
+
 function renderChangeOrder() {
   if (!state.baseline) {
     changeOrder.textContent = 'Create a project baseline to generate change orders.';
@@ -167,6 +186,7 @@ function renderAll() {
   renderTasks();
   renderChanges();
   renderMetrics();
+  renderInsights();
   renderChangeOrder();
 }
 
