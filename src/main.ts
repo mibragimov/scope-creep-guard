@@ -31,6 +31,9 @@ const metrics = document.querySelector<HTMLDivElement>('#metrics')!;
 const changeOrder = document.querySelector<HTMLElement>('#change-order')!;
 const addTaskBtn = document.querySelector<HTMLButtonElement>('#add-task')!;
 const downloadBtn = document.querySelector<HTMLButtonElement>('#download-md')!;
+const simHours = document.querySelector<HTMLInputElement>('#sim-hours')!;
+const simOutput = document.querySelector<HTMLElement>('#sim-output')!;
+const resetDataBtn = document.querySelector<HTMLButtonElement>('#reset-data')!;
 
 const chart = new Chart(document.querySelector<HTMLCanvasElement>('#impact-chart')!, {
   type: 'bar',
@@ -69,7 +72,12 @@ function renderChanges() {
   changeList.innerHTML = state.changes.length
     ? state.changes
         .map(
-          c => `<li><strong>${c.title}</strong><span class="tag ${c.status}">${c.status}</span><br/>${c.description}<br/>+${c.hoursImpact}h • due ${c.dueDate} • urgency ${c.urgency}</li>`,
+          c => `<li><strong>${c.title}</strong><span class="tag ${c.status}">${c.status}</span><br/>${c.description}<br/>+${c.hoursImpact}h • due ${c.dueDate} • urgency ${c.urgency}
+          <div class="action-row">
+            <button data-id="${c.id}" data-status="approved" type="button">Approve</button>
+            <button data-id="${c.id}" data-status="rejected" type="button">Reject</button>
+            <button data-id="${c.id}" data-status="proposed" type="button">Mark Proposed</button>
+          </div></li>`,
         )
         .join('')
     : '<li>No change requests logged</li>';
@@ -97,6 +105,9 @@ function renderMetrics() {
 
   chart.data.datasets[0].data = [baseHours, approvedHours, total];
   chart.update();
+
+  simHours.max = String(Math.max(200, Math.round(baseHours * 2)));
+  simulate();
 }
 
 function deadlinePressure() {
@@ -111,6 +122,18 @@ function deadlinePressure() {
   if (gapDays < 0) return 'Critical';
   if (gapDays < 3) return 'Tight';
   return 'Normal';
+}
+
+function simulate() {
+  if (!state.baseline) {
+    simOutput.textContent = 'Create baseline first to run scenarios.';
+    return;
+  }
+  const hypotheticalApproved = Number(simHours.value);
+  const baseHours = baselineHours();
+  const projectedCost = (baseHours + hypotheticalApproved) * state.baseline.hourlyRate;
+  const delta = state.baseline.budget - projectedCost;
+  simOutput.textContent = `If approved changes hit ${hypotheticalApproved}h: projected cost $${projectedCost.toFixed(0)}, margin delta $${delta.toFixed(0)}.`;
 }
 
 function renderChangeOrder() {
@@ -197,6 +220,31 @@ downloadBtn.addEventListener('click', () => {
   a.download = 'change-order.md';
   a.click();
   URL.revokeObjectURL(url);
+});
+
+changeList.addEventListener('click', e => {
+  const target = e.target as HTMLElement;
+  if (target.tagName !== 'BUTTON') return;
+  const id = target.getAttribute('data-id');
+  const status = target.getAttribute('data-status') as Change['status'];
+  const item = state.changes.find(c => c.id === id);
+  if (!item) return;
+  item.status = status;
+  save();
+  renderAll();
+});
+
+simHours.addEventListener('input', simulate);
+
+resetDataBtn.addEventListener('click', () => {
+  if (!confirm('Delete all baseline + change data?')) return;
+  state.baseline = null;
+  state.changes = [];
+  pendingTasks.splice(0, pendingTasks.length);
+  baselineForm.reset();
+  changeForm.reset();
+  save();
+  renderAll();
 });
 
 if (state.baseline) {
